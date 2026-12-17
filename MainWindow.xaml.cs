@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
+using System.Xml;
+using Labyr_GameSaveEditor.Classes;
+using Labyr_GameSaveEditor.EditorForm;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -51,28 +54,17 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            using var reader = new StreamReader(file.Path, new UTF8Encoding(false, true), true);
-            var content = await reader.ReadToEndAsync();
-            var document = new SaveDocument(file.Path, content, reader.CurrentEncoding);
-            var editor = new TextBox
-            {
-                AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                Text = content,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch
-            };
-            ScrollViewer.SetVerticalScrollBarVisibility(editor, ScrollBarVisibility.Auto);
+            var document = await SaveFileService.LoadAsync(file.Path);
+            var editor = new GameSaveEditorForm();
+            editor.Load(document.SavedText);
 
             var tab = new TabViewItem { Content = editor, Tag = document };
-            document.SavedText = editor.Text;
             UpdateTabHeader(tab, document, editor);
-            editor.TextChanged += (_, _) => UpdateTabHeader(tab, document, editor);
+            editor.DocumentChanged += (_, _) => UpdateTabHeader(tab, document, editor);
             FileTabs.TabItems.Add(tab);
             FileTabs.SelectedItem = tab;
-            editor.Focus(FocusState.Programmatic);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or COMException or DecoderFallbackException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or SecurityException or COMException or DecoderFallbackException or XmlException)
         {
             await ShowErrorAsync("Unable to open file", ex);
         }
@@ -159,7 +151,7 @@ public sealed partial class MainWindow : Window
     private async Task<bool> ConfirmCloseAsync(TabViewItem tab)
     {
         var document = (SaveDocument)tab.Tag;
-        var editor = (TextBox)tab.Content;
+        var editor = (GameSaveEditorForm)tab.Content;
         if (editor.Text == document.SavedText)
         {
             return true;
@@ -188,7 +180,7 @@ public sealed partial class MainWindow : Window
     private async Task<bool> SaveAsync(TabViewItem tab)
     {
         var document = (SaveDocument)tab.Tag;
-        var editor = (TextBox)tab.Content;
+        var editor = (GameSaveEditorForm)tab.Content;
         var text = editor.Text;
         if (text == document.SavedText)
         {
@@ -197,21 +189,20 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n')
-                .Replace("\n", document.NewLine);
-            await File.WriteAllTextAsync(document.Path, normalized, document.Encoding);
+            text = editor.GetSaveText(document.Encoding);
+            await SaveFileService.SaveAsync(document, text);
             document.SavedText = text;
             UpdateTabHeader(tab, document, editor);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or EncoderFallbackException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or SecurityException or EncoderFallbackException or XmlException)
         {
             await ShowErrorAsync("Unable to save file", ex);
             return false;
         }
     }
 
-    private static void UpdateTabHeader(TabViewItem tab, SaveDocument document, TextBox editor)
+    private static void UpdateTabHeader(TabViewItem tab, SaveDocument document, GameSaveEditorForm editor)
     {
         tab.Header = Path.GetFileName(document.Path) + (editor.Text == document.SavedText ? "" : " *");
     }
@@ -226,25 +217,5 @@ public sealed partial class MainWindow : Window
             XamlRoot = WindowRoot.XamlRoot
         };
         await dialog.ShowAsync();
-    }
-
-    private sealed class SaveDocument(string path, string content, Encoding encoding)
-    {
-        public string Path { get; } = path;
-        public Encoding Encoding { get; } = encoding;
-        public string SavedText { get; set; } = content;
-        public string NewLine { get; } = DetectNewLine(content);
-
-        private static string DetectNewLine(string text)
-        {
-            var index = text.IndexOfAny(['\r', '\n']);
-            if (index < 0)
-            {
-                return Environment.NewLine;
-            }
-
-            return text[index] == '\r' && index + 1 < text.Length && text[index + 1] == '\n'
-                ? "\r\n" : text[index].ToString();
-        }
     }
 }
