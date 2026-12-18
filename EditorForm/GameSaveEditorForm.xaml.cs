@@ -13,6 +13,7 @@ public sealed partial class GameSaveEditorForm : UserControl
     private string _text = "";
     private string _rawTextSnapshot = "";
     private bool _changingMode;
+    private IReadOnlyList<string> _prisoners = Array.Empty<string>();
 
     public GameSaveEditorForm()
     {
@@ -36,8 +37,18 @@ public sealed partial class GameSaveEditorForm : UserControl
     public void Load(string text)
     {
         _xml = GameSaveXml.Parse(text);
+        _prisoners = DataUpdate.LoadPrisoners();
         _text = text;
         BuildForm();
+    }
+
+    public void UpdatePrisoners(IReadOnlyList<string> prisoners)
+    {
+        _prisoners = prisoners;
+        if (_xml is not null && !AdvancedToggle.IsOn)
+        {
+            BuildForm();
+        }
     }
 
     public string GetSaveText(Encoding encoding)
@@ -149,6 +160,10 @@ public sealed partial class GameSaveEditorForm : UserControl
 
     private FrameworkElement CreateElementEditor(XElement element)
     {
+        if (element.Name == "EscapedPrisoners" && element.Parent?.Name == "GameSaveData")
+        {
+            return CreatePrisonersEditor(element);
+        }
         if (IsList(element))
         {
             return CreateListEditor(element);
@@ -181,6 +196,56 @@ public sealed partial class GameSaveEditorForm : UserControl
         foreach (var child in element.Elements())
         {
             panel.Children.Add(CreateElementEditor(child));
+        }
+        return new Border { Padding = new Thickness(12), Child = panel };
+    }
+
+    private FrameworkElement CreatePrisonersEditor(XElement list)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = list.Name.LocalName,
+            FontSize = 20
+        });
+
+        var savedNames = list.Elements("string").Select(item => item.Value).Distinct(StringComparer.Ordinal);
+        var knownNames = new HashSet<string>(_prisoners, StringComparer.Ordinal);
+        var names = _prisoners.Concat(savedNames.Where(name => !knownNames.Contains(name))).ToArray();
+        if (names.Length == 0)
+        {
+            panel.Children.Add(new TextBlock { Text = "No prisoners found in Prisoners.txt." });
+        }
+
+        foreach (var name in names)
+        {
+            var checkBox = new CheckBox
+            {
+                Content = knownNames.Contains(name) ? name : $"{name} (not in Prisoners.txt)",
+                IsChecked = list.Elements("string").Any(item => item.Value == name)
+            };
+            checkBox.Checked += (_, _) =>
+            {
+                if (list.Document == _xml?.Document && !list.Elements("string").Any(item => item.Value == name))
+                {
+                    GameSaveXml.AddListItem(list, new XElement("string", name));
+                    UpdateText();
+                }
+            };
+            checkBox.Unchecked += (_, _) =>
+            {
+                if (list.Document != _xml?.Document)
+                {
+                    return;
+                }
+
+                foreach (var item in list.Elements("string").Where(item => item.Value == name).ToArray())
+                {
+                    GameSaveXml.RemoveListItem(item);
+                }
+                UpdateText();
+            };
+            panel.Children.Add(checkBox);
         }
         return new Border { Padding = new Thickness(12), Child = panel };
     }
@@ -230,8 +295,7 @@ public sealed partial class GameSaveEditorForm : UserControl
 
     private static bool IsList(XElement element) =>
         element.Name == "Inventory" && element.Parent?.Name == "GameSaveData" ||
-        (element.Name == "FinishedLevelNames" || element.Name == "EscapedPrisoners") &&
-            element.Parent?.Name == "GameSaveData" ||
+        element.Name == "FinishedLevelNames" && element.Parent?.Name == "GameSaveData" ||
         element.Name == "ArtifactKeys" && element.Parent?.Name == "OngoingLevelData";
 
     private void UpdateText()

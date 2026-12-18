@@ -6,6 +6,13 @@ namespace Labyr_GameSaveEditor.Classes
 {
     public class DataUpdate
     {
+        public static string[] LoadPrisoners()
+        {
+            return File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Data", "Prisoners.txt"))
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+        }
 
         public static async Task RefreshPrisonersAsync()
         {

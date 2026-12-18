@@ -80,6 +80,11 @@ public sealed partial class MainWindow : Window
         try
         {
             await DataUpdate.RefreshPrisonersAsync();
+            var prisoners = DataUpdate.LoadPrisoners();
+            foreach (var tab in FileTabs.TabItems.OfType<TabViewItem>())
+            {
+                ((GameSaveEditorForm)tab.Content).UpdatePrisoners(prisoners);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Text.Json.JsonException or InvalidDataException)
         {

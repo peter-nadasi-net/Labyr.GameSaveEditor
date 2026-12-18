@@ -17,7 +17,12 @@ Use the matching platform (`x64`, `x86`, or `ARM64`) for your machine. The app
 is unpackaged and does not have MSIX package identity.
 
 Use **File > Open** to open XML `.save` files in tabs, one at a time. Edit the
-fields in the form and use the add and remove buttons to edit lists. Turn on
+fields in the form and use the add and remove buttons to edit lists. The
+**EscapedPrisoners** checkboxes come from `Data\Prisoners.txt` beside the
+application; checked names are saved as escaped prisoners. Names already in the
+save but missing from that file remain available and are marked accordingly.
+Use **Data > Refresh** to regenerate the list from the configured game assets
+and update open forms; reopening a save also reads the current list. Turn on
 **Advanced mode** to edit the XML directly; it must be well-formed and have a
 `GameSaveData` root before switching back to the form or saving. The form
 preserves XML elements and attributes it does not specifically recognize.
