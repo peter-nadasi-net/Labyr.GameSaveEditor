@@ -32,6 +32,9 @@
             <MenuBarItem Title="File">
                 <MenuFlyoutItem x:Name="OpenMenuItem" Text="Open" Click="OpenMenuItem_Click" />
             </MenuBarItem>
+            <MenuBarItem Title="Data">
+                <MenuFlyoutItem x:Name="RefreshMenuItem" Text="Refresh" Click="RefreshMenuItem_Click" />
+            </MenuBarItem>
         </MenuBar>
 
         <TabView

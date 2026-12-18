@@ -75,6 +75,20 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void RefreshMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await DataUpdate.RefreshPrisonersAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            await ShowErrorAsync("Unable to refresh data", ex);
+        }
+    }
+
+
+
     private async void SaveAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
